@@ -726,10 +726,10 @@ function racha(){
 
 // Audio con la voz del navegador (solo si hay síntesis de voz)
 function hayVoz(){return typeof window.speechSynthesis!=='undefined'&&typeof window.SpeechSynthesisUtterance!=='undefined';}
-// lento: «Más despacio» (0,6 frente a 0,85; D2, 12-nov-2026)
+// lento: «Despacio» a 0,35 frente a 0,85 (D2; Eva lo eligió de oído en el iPhone el 12-nov-2026, entre 0,6, 0,45 y 0,35)
 function decir(txt,lento){
   if(!hayVoz())return;
-  try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(txt);u.lang='zh-CN';u.rate=lento?.6:.85;
+  try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(txt);u.lang='zh-CN';u.rate=lento?.35:.85;
     // Mandarín: zh-CN primero; si no, zh-TW. Nunca zh-HK (cantonés).
     var vs=speechSynthesis.getVoices(),v=vs.filter(function(x){return/^zh[-_](CN|Hans)/i.test(x.lang);})[0]||vs.filter(function(x){return/^zh[-_]TW/i.test(x.lang);})[0];if(v)u.voice=v;
     speechSynthesis.speak(u);}catch(e){}
