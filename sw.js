@@ -1,8 +1,8 @@
 // Service worker mínimo (9-nov-2026): guarda la app para que se abra sin conexión.
 // Estrategia: responde con lo guardado y, a la vez, pide la versión nueva para la próxima vez.
 // Al publicar una versión nueva, cambiar VERSION para que se renueve la caché.
-var VERSION = 'hsk-2026-11-23-1';
-var ARCHIVOS = ['./', './index.html', './manifest.webmanifest',
+var VERSION = 'hsk-2026-12-02-1';
+var ARCHIVOS = ['./', './index.html', './manifest.webmanifest', './lib/ts-fsrs-6.0.1.umd.js', './js/repaso.js',
   './img/cabecera-paisaje.svg', './img/logo-montanas.svg', './img/nube.svg', './img/tarjeta-paisaje.svg',
   './img/icono-192.png', './img/icono-512.png', './img/apple-touch-icon.png'];
 
