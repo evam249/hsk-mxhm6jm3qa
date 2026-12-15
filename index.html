@@ -176,6 +176,21 @@ button{font-family:inherit}
 .voc-chip{font-size:14px;padding:6px 13px;border-radius:var(--pill);border:1px solid var(--line);background:var(--surface);color:var(--ink);cursor:pointer;min-height:44px;display:inline-flex;align-items:center}
 .voc-chip.active{background:var(--green);color:#fff;border-color:var(--green);font-weight:600}
 .voc-count{font-size:13px;color:var(--ink-3);margin:6px 0 8px}
+.voc-tools{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 8px;padding-top:8px;border-top:1px solid var(--line)}
+.voc-chip-mas{border-style:dashed}
+.voc-chip-borrar{color:var(--red)}
+.ficha-listas{margin:0 0 16px}
+.fl-t{font-size:13px;font-weight:700;color:var(--ink-2);margin:10px 0 6px}
+.fl-vacio{font-size:14px;color:var(--ink-3);margin:0 0 6px}
+.fl-nueva{display:flex;gap:6px;align-items:stretch}
+.fl-nueva .dl-input{margin:0;flex:1;min-width:0}
+.dl-input{margin-bottom:4px}
+.dl-err{color:var(--red);font-size:14px;min-height:1.2em;margin-bottom:10px}
+.dl-listas{margin-bottom:4px}
+.imp-res{margin:0 0 12px;padding-left:20px;font-size:15px;line-height:1.6}
+.imp-amb{padding-left:0;padding-right:0}
+.imp-no{font-size:14px;margin:0 0 12px;color:var(--ink-2)}
+.imp-no summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
 .voc-item{background:var(--surface);border:1px solid var(--line-soft);border-radius:var(--radius);padding:11px 14px;margin-bottom:8px;display:flex;align-items:center;gap:12px}
 .voc-char{font-family:var(--font-zh);font-size:26px;min-width:44px;text-align:center;color:var(--green-dark)}
 .voc-info{flex:1;min-width:0}
@@ -421,13 +436,13 @@ var TEMAS = [
   {id:'ocio',nombre:'Deporte y tiempo libre',activo:true,parejas:[{c:'足球',n:'HSK2'},{c:'篮球',n:'HSK2'},{c:'网球',n:'HSK3'},{c:'羽毛球',n:'HSK3'},{c:'游泳',n:'HSK2'},{c:'跑步',n:'HSK2'},{c:'跳舞',n:'HSK2'},{c:'唱歌',n:'Extra'},{c:'爬山',n:'Extra',nombre:'subir a la montaña'},{c:'旅游',n:'HSK2'},{c:'电影',n:'HSK1',nombre:'película'},{c:'音乐',n:'HSK3'}]}
 ];
 (function(){'use strict';
-var KP='hsk-prog-v3',KP2='hsk-prog-v2',KS='hsk-ses-v2',KCF='hsk-cfg-v1',KH='hsk-hist-v1',KJ='hsk-juegos-v1',KG='hsk-guardadas-v1';
+var KP='hsk-prog-v3',KP2='hsk-prog-v2',KS='hsk-ses-v2',KCF='hsk-cfg-v1',KH='hsk-hist-v1',KJ='hsk-juegos-v1',KG='hsk-guardadas-v1',KL='hsk-listas-v1';
 var RP=window.HSKRepaso; // motor de repaso (js/repaso.js): FSRS y progreso por habilidad
 var pausada=false; // sesión en pausa (12-nov-2026): se guarda y deja usar las pestañas; solo en memoria
 var dichoOido='',pista=false,pinVisto=false; // pista de pinyin pedida en la tarjeta; pinyin destapado al revelar
 var prog={},cfg={},session=null,recent=[],curTab='study',flipped=false,hist=[],resumen=null,pinEscrito='';
-var filter={level:'HSK3',mode:'esp2chi',sessionMode:'today'};
-var vf={q:'',level:'all',state:'all',sort:'diff',sk:null};
+var filter={level:'HSK3',mode:'esp2chi',sessionMode:'today',lista:''};
+var vf={q:'',level:'all',state:'all',sort:'diff',sk:null,lista:''};
 
 function wk(w){return w.K||w.C+'|'+w.N;}
 function mk(k){return MIG[k]||k;}
@@ -454,7 +469,8 @@ function loadCfg(){try{var d=localStorage.getItem(KCF);cfg=d?JSON.parse(d):{}}ca
   if(['esp2chi','chi2esp','pinyin','oido','mixto'].indexOf(cfg.dir)>=0)filter.mode=cfg.dir;
   // Repasos al día: 0 = sin límite (por defecto, como antes); si no, entero de 10 a 999 (añadido el 2-dic-2026)
   var rpd=Number(cfg.revPerDay);if(!(rpd%1===0&&rpd>=10&&rpd<=999))delete cfg.revPerDay;
-  if(['today','new','hard','all','quick10','quick20','quick30','saved'].indexOf(cfg.smode)>=0)filter.sessionMode=cfg.smode;}
+  if(['today','new','hard','all','quick10','quick20','quick30','saved','lista'].indexOf(cfg.smode)>=0)filter.sessionMode=cfg.smode;
+  if(typeof cfg.lista==='string')filter.lista=cfg.lista;} // lista elegida para «Mis listas» (2.3, 15-dic-2026)
 function saveCfg(){try{localStorage.setItem(KCF,JSON.stringify(cfg));return true;}catch(e){avisoGuardado();return false;}}
 // Si no hay progreso v3 y sí v2, se migra (D2 a: el registro pasa a «reconocimiento»). La clave v2 no se toca.
 var migradas=0;
@@ -503,6 +519,64 @@ function loadGuard(){
 function saveGuard(){try{localStorage.setItem(KG,JSON.stringify(guard));return true;}catch(e){avisoGuardado();return false;}}
 function guardada(k){return guard.hasOwnProperty(k);}
 function cambiarGuardada(k){if(guardada(k))delete guard[k];else guard[k]=Date.now();saveGuard();return guardada(k);}
+// ── Listas propias (ROADMAP 2.3; OK de Eva el 15-dic-2026: D1 solo palabras del vocabulario, D2 «Borrar progreso»
+// no borra las listas, D3 en Vocabulario y Estudiar). Clave hsk-listas-v1 = {v:1,l:[{id,nombre,ks:[clave],t}]}.
+// Nunca tocan el progreso. Al cargar se quitan las claves que no existen en V y las repetidas.
+var listas=[],LNOM=40,VK=null;
+function wPorK(k){if(!VK){VK={};V.forEach(function(w){var c=wk(w);if(!VK[c])VK[c]=w;});}return VK[k]||null;}
+function loadListas(){
+  var d=null;try{d=JSON.parse(localStorage.getItem(KL)||'null');}catch(e){d=null;}
+  listas=[];if(!isObj(d)||!Array.isArray(d.l))return;
+  var cambio=false,ids={};
+  d.l.forEach(function(x){
+    if(!isObj(x)||typeof x.id!=='string'||!x.id||ids[x.id]||typeof x.nombre!=='string'||!x.nombre.trim()){cambio=true;return;}
+    ids[x.id]=1;var vis={},ks=[];
+    (Array.isArray(x.ks)?x.ks:[]).forEach(function(k){var m=typeof k==='string'?mk(k):'';if(m&&wPorK(m)&&!vis[m]){vis[m]=1;ks.push(m);}else cambio=true;});
+    listas.push({id:x.id,nombre:x.nombre.trim().slice(0,LNOM),ks:ks,t:typeof x.t==='number'?x.t:Date.now()});
+  });
+  if(cambio)saveListas();
+}
+function saveListas(){try{localStorage.setItem(KL,JSON.stringify({v:1,l:listas}));return true;}catch(e){avisoGuardado();return false;}}
+function listaDe(id){return id?listas.filter(function(x){return x.id===id;})[0]||null:null;}
+// Nombre válido: no vacío y distinto del de otra lista (sin mirar mayúsculas ni tildes). Devuelve el error o ''.
+function errNombre(n,id){n=String(n||'').trim();if(!n)return'Escribe un nombre.';
+  if(listas.some(function(l){return l.id!==id&&sinTildes(l.nombre)===sinTildes(n);}))return'Ya tienes una lista con ese nombre.';return'';}
+function nuevaLista(nombre,ks){
+  var l={id:'l'+Date.now().toString(36)+Math.random().toString(36).slice(2,6),nombre:String(nombre).trim().slice(0,LNOM),ks:[],t:Date.now()};
+  listas.push(l);anadirA(l,ks||[],true);if(!saveListas()){listas.pop();return null;}return l;}
+function anadirA(l,ks,sinGuardar){var en={},n=0;l.ks.forEach(function(k){en[k]=1;});ks.forEach(function(k){if(!en[k]&&wPorK(k)){en[k]=1;l.ks.push(k);n++;}});if(!sinGuardar)saveListas();return n;}
+function quitarDe(l,k){var i=l.ks.indexOf(k);if(i>=0){l.ks.splice(i,1);saveListas();}}
+function palabrasDe(l){return l?l.ks.map(wPorK).filter(Boolean):[];}
+// Lista de «Mis listas» en Estudiar: la elegida o, si ya no existe, la primera
+function listaSel(){var l=listaDe(filter.lista)||listas[0]||null;if(l&&filter.lista!==l.id)filter.lista=l.id;return l;}
+
+// Ventana genérica (listas, exportar, importar): foco atrapado, Escape y Atrás la cierran, Intro en un campo = aceptar
+function dialogo(html,onClick,foco){
+  document.getElementById('modal').innerHTML="<div class='modal-overlay' id='doverlay'><div class='modal modal-ficha' role='dialog' aria-modal='true' aria-labelledby='dl-t'>"+html+"</div></div>";
+  fondo(true);
+  var m=document.querySelector('#doverlay .modal');
+  var cerrar=function(sel){document.removeEventListener('keydown',tec);hideModal();fondo(false);var o=sel&&document.querySelector(sel);if(!o)o=document.getElementById('voc-q');if(o)try{o.focus({preventScroll:true});}catch(x){}};
+  var tec=function(e){
+    if(e.key==='Escape'){cerrar();return;}
+    if(e.key==='Enter'&&document.activeElement&&document.activeElement.tagName==='INPUT'){var ok=m.querySelector('#dl-ok');if(ok){e.preventDefault();ok.click();}return;}
+    if(e.key==='Tab'){var f=m.querySelectorAll('button:not([disabled]),input:not([disabled]),select:not([disabled])'),a=f[0],z=f[f.length-1];
+      if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}
+      else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}}
+  };
+  document.addEventListener('keydown',tec);
+  document.getElementById('doverlay').addEventListener('click',function(e){var t=e.target;if(t.id==='doverlay'||t.closest('#dl-cerrar')){cerrar();return;}onClick(t,cerrar);});
+  enfocar(foco||'#dl-cerrar');
+  return cerrar;
+}
+function btnCerrar(txt){return"<button type='button' class='btn-cancel' id='dl-cerrar'>"+(txt||'Cancelar')+"</button>";}
+function campoNombre(v,ph){return"<input class='voc-search dl-input' id='dl-nombre' type='text' maxlength='"+LNOM+"' autocomplete='off' aria-label='Nombre de la lista' placeholder='"+esc(ph||'Nombre de la lista')+"' value='"+esc(v||'')+"'><div class='dl-err' id='dl-err' role='alert'></div>";}
+// Pide un nombre (lista nueva o renombrar) y llama a ok(nombre) si es válido
+function pedirNombre(titulo,valor,id,ok){
+  dialogo("<h2 class='modal-title' id='dl-t'>"+titulo+"</h2>"+campoNombre(valor)+"<div class='modal-btns'><button type='button' class='btn-primary' id='dl-ok'>Guardar</button>"+btnCerrar()+"</div>",
+    function(t,cerrar){if(!t.closest('#dl-ok'))return;var n=document.getElementById('dl-nombre').value,er=errNombre(n,id);
+      if(er){document.getElementById('dl-err').textContent=er;enfocar('#dl-nombre');return;}cerrar();ok(n.trim().slice(0,LNOM));},'#dl-nombre');
+}
+
 function estrellaHTML(k,sm){var on=guardada(k);return"<button type='button' class='btn-star"+(sm?' sm':'')+(on?' on':'')+"' data-guardar='"+esc(k)+"' aria-pressed='"+on+"' aria-label='Guardar palabra'>"+ico('star')+"</button>";}
 // Se guardan solo los registros con algo (repasos o «ya la conozco»)
 function saveProg(){var o={};Object.keys(prog).forEach(function(k){var r=prog[k],x=null;Object.keys(r||{}).forEach(function(s){var p=r[s];if(p&&(p.seen>0||p.conocida)){x=x||{};x[s]=p;}});if(x)o[k]=x;});
@@ -626,6 +700,8 @@ function getQueue(mode){
   if(mode==='quick30')return shuffle(vistas()).slice(0,30);
   // Guardadas: las de la estrella de todos los niveles (se guardan de cualquiera); las menos sabidas primero
   if(mode==='saved')return dedup(V.filter(function(w){return guardada(wk(w));})).sort(function(a,b){return gp(a).pct-gp(b).pct;});
+  // Mis listas: las palabras de la lista elegida, de todos los niveles; las menos sabidas primero
+  if(mode==='lista')return palabrasDe(listaSel()).sort(function(a,b){return gp(a).pct-gp(b).pct;});
   return[];
 }
 
@@ -643,6 +719,7 @@ function getQueueMixto(mode){
   var now=Date.now(),lv=filter.level,sks=skMixto();
   var base=dedup(lv==='all'?V:V.filter(function(w){return w.N===lv;}));
   if(mode==='saved')base=dedup(V.filter(function(w){return guardada(wk(w));}));
+  if(mode==='lista')base=palabrasDe(listaSel());
   var par=function(w,sk){return{w:w,sk:sk};};
   // Primero, la siguiente habilidad de palabras que ya conoces (y que ya pasaron sus primeros pasos):
   // pasar de reconocer a producir es lo que más falta (perfil de Eva). Después, palabras nunca vistas.
@@ -657,7 +734,7 @@ function getQueueMixto(mode){
   if(mode==='hard')return vistasP(esDificil).sort(function(a,b){return pct(a)-pct(b);});
   if(mode==='all')return nuevos().concat(vistasP().sort(function(a,b){return pct(a)-pct(b);}));
   if(/^quick/.test(mode))return shuffle(vistasP()).slice(0,Number(mode.slice(5)));
-  if(mode==='saved'){var v=vistasP().sort(function(a,b){return pct(a)-pct(b);}),en={};v.forEach(function(x){en[wk(x.w)]=1;});
+  if(mode==='saved'||mode==='lista'){var v=vistasP().sort(function(a,b){return pct(a)-pct(b);}),en={};v.forEach(function(x){en[wk(x.w)]=1;});
     return v.concat(base.filter(function(w){return!en[wk(w)];}).map(function(w){return par(w,'rec');}));}
   return[];
 }
@@ -667,6 +744,7 @@ function startSession(mode){
   var mx=filter.mode==='mixto'||mode==='fallos'||mode==='memo',q=mode==='fallos'?colaFallos():mode==='memo'?(colaRefuerzo||[]):mx?getQueueMixto(mode):getQueue(mode);
   session={date:todayStr(),mode:mode,queue:q.map(function(x){return wk(mx?x.w:x);}),idx:0,done:0,ok:0,fail:0,recent:[],filter:filter};
   if(mx)session.qs=q.map(function(x){return x.sk;});
+  if(mode==='lista'){var ls=listaSel();if(ls)session.lnom=ls.nombre;}
   recent=[];flipped=false;saveSes();
 }
 
@@ -845,7 +923,7 @@ function pcol(p){return p>=80?'#4A6B43':p>=50?'#9A6A12':'#B94D2B';}
 function init(){
   // Sin el motor de repaso (js/repaso.js) no se puede estudiar sin estropear el progreso: se avisa y no se toca nada
   if(!RP){document.getElementById('main').innerHTML="<div class='empty-state'><h2 class='empty-title'>No se ha podido cargar la app</h2><div class='empty-sub'>Falta un fichero (js/repaso.js). Tu progreso no se ha tocado. Recarga la página con conexión.</div></div>";return;}
-  loadCfg();loadProg();loadHist();loadJuegos();migrateKeys();migrateLegacy();loadGuard();loadSes();sembrarHist();buildUI();render();bienvenida();atajos();window.addEventListener('popstate',onPop);vigilarVoces();
+  loadCfg();loadProg();loadHist();loadJuegos();migrateKeys();migrateLegacy();loadGuard();loadListas();loadSes();sembrarHist();buildUI();render();bienvenida();atajos();window.addEventListener('popstate',onPop);vigilarVoces();
 }
 
 function buildUI(){
@@ -858,19 +936,21 @@ function buildUI(){
 
 function buildFilters(){
   var lv=[['HSK1','HSK 1'],['HSK2','HSK 2'],['HSK3','HSK 3'],['Extra','Extra'],['all','Todos']];
-  var sm=[['today','Para hoy','cap'],['new','Nuevas','layers'],['hard','Difíciles','bars'],['all','Todo','grid'],['quick10','Rápida 10','zap'],['quick20','Rápida 20','zap'],['saved','Guardadas','star']];
+  var sm=[['today','Para hoy','cap'],['new','Nuevas','layers'],['hard','Difíciles','bars'],['all','Todo','grid'],['quick10','Rápida 10','zap'],['quick20','Rápida 20','zap'],['saved','Guardadas','star'],['lista','Mis listas','list']];
   var mo=[['esp2chi','Español → chino'],['chi2esp','Chino → español'],['pinyin','Chino → pinyin'],['oido','Escuchar'],['mixto','Mixto']];
   var chip=function(f,x,on,cls,icon){return"<button type='button' class='chip"+(on?" "+cls:"")+"' data-f='"+f+"' data-v='"+x[0]+"' aria-pressed='"+(on?'true':'false')+"'>"+(icon?ico(icon):"")+x[1]+"</button>";};
   var h="<div class='filter-group'><span class='filter-label' id='fl-nivel'>Nivel</span><div class='chips chips-nivel' role='group' aria-labelledby='fl-nivel'>";
   lv.forEach(function(x){h+=chip('level',x,filter.level===x[0],'ap');});
   h+="</div></div><div class='filter-group'><span class='filter-label' id='fl-modo'>Modo</span><div class='chips' role='group' aria-labelledby='fl-modo'>";
   sm.forEach(function(x){h+=chip('smode',x,filter.sessionMode===x[0],'am',x[2]);});
-  h+="</div></div><div class='filter-group'><span class='filter-label' id='fl-dir'>Dirección</span><div class='chips chips-dir' role='group' aria-labelledby='fl-dir'>";
+  h+="</div></div><div class='filter-group' id='fg-lista'><span class='filter-label' id='fl-lista'>Lista</span><div class='chips' role='group' aria-labelledby='fl-lista' id='chips-lista'></div></div>";
+  h+="<div class='filter-group'><span class='filter-label' id='fl-dir'>Dirección</span><div class='chips chips-dir' role='group' aria-labelledby='fl-dir'>";
   mo.forEach(function(x){
     if(x[0]==='oido'&&!vozZh()){h+="<button type='button' class='chip' data-f='mode' data-v='oido' aria-disabled='true' aria-pressed='false' title='Tu navegador no tiene voz en chino'>Escuchar <span class='chip-nota'>(sin voz)</span></button>";return;}
     h+=chip('mode',x,filter.mode===x[0],'at');});
   h+="</div></div><div style='padding-top:4px'><button type='button' id='btn-start' class='btn-start'>Empezar sesión</button></div>";
   document.getElementById('filterrow').innerHTML=h;
+  firmaListas=null;syncChips();
 }
 
 function buildBotNav(){
@@ -914,7 +994,7 @@ function guardarVista(){
 function onPop(e){
   var s=e.state;if(!s||!s.hsk)return;
   // Con una ventana abierta, Atrás solo la cierra
-  if(document.querySelector('#modal .modal')){var b=document.querySelector('#fi-cerrar,#mcancel');if(b)b.click();try{history.pushState(vistaAct(),'');}catch(x){}return;}
+  if(document.querySelector('#modal .modal')){var b=document.querySelector('#fi-cerrar,#mcancel,#dl-cerrar');if(b)b.click();try{history.pushState(vistaAct(),'');}catch(x){}return;}
   curTab=s.tab||'study';
   if(curTab==='juegos'){var jv=s.jv||'lista';if(jv==='partida'&&!memo)jv=temaSel?'variante':'temas';if(jv==='variante'&&!temaSel)jv='temas';if(jv!=='partida'&&memo)salirMemo();juegoVista=jv;}
   navPop=true;try{render();}finally{navPop=false;}
@@ -933,8 +1013,16 @@ function renderStats(){
 
 // Marca como activos los chips que corresponden al filtro actual (los botones de fin de
 // sesión cambian el modo sin pasar por los chips).
+var firmaListas=null;
 function syncChips(){
-  [['level','ap',filter.level],['mode','at',filter.mode],['smode','am',filter.sessionMode]].forEach(function(g){
+  // Grupo «Lista»: solo con el modo «Mis listas»; se repinta solo si cambian las listas (si no, el chip pulsado perdería el foco)
+  var fg=document.getElementById('fg-lista');
+  if(fg){fg.classList.toggle('hidden',filter.sessionMode!=='lista');
+    if(filter.sessionMode==='lista')listaSel();
+    var fi=listas.map(function(l){return l.id+'\u0001'+l.nombre+'\u0001'+l.ks.length;}).join('\u0002');
+    if(fi!==firmaListas){firmaListas=fi;
+      document.getElementById('chips-lista').innerHTML=listas.length?listas.map(function(l){return"<button type='button' class='chip' data-f='lista' data-v='"+esc(l.id)+"' aria-pressed='false'>"+esc(l.nombre)+" <span class='chip-nota'>("+l.ks.length+")</span></button>";}).join(''):"<span class='chip-nota'>Aún no tienes listas. Créalas en Vocabulario.</span>";}}
+  [['lista','am',filter.lista],['level','ap',filter.level],['mode','at',filter.mode],['smode','am',filter.sessionMode]].forEach(function(g){
     document.querySelectorAll("[data-f='"+g[0]+"']").forEach(function(b){var on=b.dataset.v===g[2];b.classList.toggle(g[1],on);b.setAttribute('aria-pressed',on?'true':'false');});
   });
 }
@@ -1068,7 +1156,7 @@ function terminarSesion(){if(session&&session.done>0){resumen=session;resumen.te
 function sessionHdr(){
   if(!session)return'';
   var tot=session.queue.length,quedan=Math.max(0,tot-session.idx),pct=tot>0?Math.min(100,Math.round(session.idx/tot*100)):0;
-  return"<div class='session-hdr'><h2 class='sr-only'>Sesión: "+mlabel(session.mode)+"</h2><div class='session-info'><div class='session-label'>"+mlabel(session.mode)+" · "+habNombre(curSk())+"</div><div class='session-count'>"+(quedan===1?'Queda 1':'Quedan '+quedan)+"</div><div class='session-bar-wrap' role='progressbar' aria-label='Progreso de la sesión' aria-valuemin='0' aria-valuemax='100' aria-valuenow='"+pct+"'><div class='session-bar' style='width:"+pct+"%'></div></div><div class='session-pct'>"+pct+"%</div></div><button type='button' id='btn-pausa' class='btn-end' aria-label='Pausar la sesión (se guarda)'>Pausar</button><button type='button' id='btn-end' class='btn-end'>Terminar</button></div>";
+  return"<div class='session-hdr'><h2 class='sr-only'>Sesión: "+esc(sesLabel(session))+"</h2><div class='session-info'><div class='session-label'>"+esc(sesLabel(session))+" · "+habNombre(curSk())+"</div><div class='session-count'>"+(quedan===1?'Queda 1':'Quedan '+quedan)+"</div><div class='session-bar-wrap' role='progressbar' aria-label='Progreso de la sesión' aria-valuemin='0' aria-valuemax='100' aria-valuenow='"+pct+"'><div class='session-bar' style='width:"+pct+"%'></div></div><div class='session-pct'>"+pct+"%</div></div><button type='button' id='btn-pausa' class='btn-end' aria-label='Pausar la sesión (se guarda)'>Pausar</button><button type='button' id='btn-end' class='btn-end'>Terminar</button></div>";
 }
 
 function cardHTML(w){
@@ -1128,6 +1216,7 @@ function sessionDone(s){
     var msg=/^quick/.test(s.mode)?'Las tandas rápidas usan palabras que ya has visto, y en este nivel aún no hay ninguna.':
       s.mode==='new'?(newLeft()===0?lim:'Ya has empezado todas las palabras de este nivel.'):
       s.mode==='today'?(newLeft()===0?lim:'No tienes repasos pendientes ni palabras nuevas en este nivel.'):
+      s.mode==='lista'?(listas.length?'Esa lista no tiene palabras. Añádelas en Vocabulario, desde la ficha de cada palabra o con «Añadir a una lista».':'Aún no tienes listas. Créalas en Vocabulario.'):
       s.mode==='saved'?'No tienes palabras guardadas. Guárdalas con la estrella de la tarjeta o de su ficha en Vocabulario.':
       'No hay palabras para esta sesión.';
     if(prox)msg=prox+' '+msg;
@@ -1159,17 +1248,41 @@ function renderVocab(){
   [['all','Todos'],['sin','Sin estudiar'],['aprend','En aprendizaje'],['consolidacion','En consolidación'],['consolidada','Consolidadas'],['repaso','Necesitan repaso'],['hard','Difíciles'],['saved','Guardadas']].forEach(function(x){h+="<button type='button' class='voc-chip"+(vf.state===x[0]?' active':"")+"' aria-pressed='"+(vf.state===x[0])+"' data-vf='state' data-vv='"+x[0]+"'>"+x[1]+"</button>";});
   h+="</div><div class='voc-filters' role='group' aria-label='Orden'>";
   [['diff','Dificultad'],['alpha','A–Z'],['last','Reciente']].forEach(function(x){h+="<button type='button' class='voc-chip"+(vf.sort===x[0]?' active':"")+"' aria-pressed='"+(vf.sort===x[0])+"' data-vf='sort' data-vv='"+x[0]+"'>"+x[1]+"</button>";});
-  h+="</div><div id='voc-list'></div></div>";
+  if(vf.lista&&!listaDe(vf.lista))vf.lista='';
+  var la=listaDe(vf.lista);
+  h+="</div><div class='voc-filters' role='group' aria-label='Mis listas'><button type='button' class='voc-chip"+(!vf.lista?' active':'')+"' aria-pressed='"+(!vf.lista)+"' data-vf='lista' data-vv=''>Todas las palabras</button>";
+  listas.forEach(function(l){h+="<button type='button' class='voc-chip"+(vf.lista===l.id?' active':'')+"' aria-pressed='"+(vf.lista===l.id)+"' data-vf='lista' data-vv='"+esc(l.id)+"'>"+esc(l.nombre)+" ("+l.ks.length+")</button>";});
+  h+="<button type='button' class='voc-chip voc-chip-mas' id='voc-nueva'>+ Nueva lista</button></div>";
+  h+="<div class='voc-tools'><button type='button' class='voc-chip' id='voc-anadir'>Añadir a una lista</button><button type='button' class='voc-chip' id='voc-exportar'>Exportar</button><button type='button' class='voc-chip' id='voc-importar'>Importar CSV</button>"
+    +(la?"<button type='button' class='voc-chip' id='voc-renombrar'>Renombrar «"+esc(la.nombre)+"»</button><button type='button' class='voc-chip voc-chip-borrar' id='voc-borrar'>Borrar la lista</button>":"")
+    +"</div><input type='file' id='inp-csv' accept='.csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain' hidden tabindex='-1'>";
+  h+="<div id='voc-list'></div></div>";
   el.innerHTML=h;
   document.getElementById('voc-q').addEventListener('input',function(){vf.q=this.value;renderVocabList();});
   el.querySelectorAll('[data-vf]').forEach(function(b){
-    b.addEventListener('click',function(){vf[this.dataset.vf]=this.dataset.vv;renderVocab();});
+    b.addEventListener('click',function(){var f=this.dataset.vf,v=this.dataset.vv;vf[f]=v;
+      // Al elegir una lista se ven todas sus palabras, de cualquier nivel
+      if(f==='lista'&&v)vf.level='all';renderVocab();enfocar("[data-vf='"+f+"'][data-vv='"+v.replace(/'/g,"\\'")+"']");});
   });
+  document.getElementById('voc-nueva').addEventListener('click',function(){
+    pedirNombre('Nueva lista','',null,function(n){var l=nuevaLista(n);if(!l)return;vf.lista=l.id;vf.level='all';renderVocab();enfocar('#voc-anadir');
+      anunciar('Lista «'+l.nombre+'» creada. Añade palabras desde su ficha o con «Añadir a una lista».');});});
+  document.getElementById('voc-anadir').addEventListener('click',function(){dialogoAnadir(vocVis.map(wk));});
+  document.getElementById('voc-exportar').addEventListener('click',function(){dialogoExportar(vocVis,la?la.nombre:'');});
+  document.getElementById('voc-importar').addEventListener('click',function(){document.getElementById('inp-csv').click();});
+  document.getElementById('inp-csv').addEventListener('change',function(){var f=this.files&&this.files[0];this.value='';if(f)importarCSV(f);});
+  if(la){
+    document.getElementById('voc-renombrar').addEventListener('click',function(){pedirNombre('Renombrar la lista',la.nombre,la.id,function(n){la.nombre=n;saveListas();renderVocab();enfocar('#voc-renombrar');anunciar('Lista renombrada.');});});
+    document.getElementById('voc-borrar').addEventListener('click',function(){
+      dialogo("<h2 class='modal-title' id='dl-t'>Borrar la lista «"+esc(la.nombre)+"»</h2><div class='modal-sub'>Se borra la lista ("+pl(la.ks.length,'palabra','palabras')+"). Las palabras siguen en el vocabulario y tu progreso no cambia.</div><div class='modal-btns'><button type='button' class='btn-danger' id='dl-ok'>Borrar la lista</button>"+btnCerrar()+"</div>",
+        function(t,cerrar){if(!t.closest('#dl-ok'))return;listas=listas.filter(function(x){return x!==la;});saveListas();vf.lista='';cerrar();renderVocab();enfocar("[data-vf='lista'][data-vv='']");anunciar('Lista borrada.');});});
+  }
   renderVocabList();
 }
 
 // F8: sin tildes, sin espacios y con v por ü; si se escribe con tono, se busca ese tono.
 function sinTildes(s){return String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();}
+var vocVis=[];
 function renderVocabList(){
   var base=vf.level==='all'?V:V.filter(function(w){return w.N===vf.level;});
   base=dedup(base);
@@ -1178,6 +1291,7 @@ function renderVocabList(){
   else if(vf.state==='saved')base=base.filter(function(w){return guardada(wk(w));});
   else if(vf.state==='aprend')base=base.filter(function(w){var f=RP.fase(g(w),now);return f==='nueva'||f==='aprendiendo';});
   else if(vf.state!=='all')base=base.filter(function(w){return RP.fase(g(w),now)===vf.state;});
+  var lv=listaDe(vf.lista);if(lv){var en={};lv.ks.forEach(function(k){en[k]=1;});base=base.filter(function(w){return en[wk(w)];});}
   if(vf.sort==='diff')base.sort(function(a,b){return g(a).pct-g(b).pct;});
   else if(vf.sort==='alpha')base.sort(function(a,b){return a.E.localeCompare(b.E);});
   else base.sort(function(a,b){return g(b).lastReview-g(a).lastReview;});
@@ -1194,13 +1308,163 @@ function renderVocabList(){
     });
     base=pin.concat(esp);
   }
-  var h="<div class='voc-count' role='status'>"+pl(base.length,'palabra','palabras')+"</div>";
+  vocVis=base;
+  var h="<div class='voc-count' role='status'>"+pl(base.length,'palabra','palabras')+(lv?' en «'+esc(lv.nombre)+'»':'')+"</div>";
+  if(lv&&!lv.ks.length)h+="<div class='empty'>Esta lista está vacía. Abre la ficha de una palabra y pulsa el nombre de la lista, o vuelve a «Todas las palabras», filtra y usa «Añadir a una lista».</div>";
   if(!base.length)h+="<div class='empty'>Sin resultados. Se busca en español, en caracteres simplificados (学, no 學) y en pinyin con o sin tildes (ni hao, nǐ hǎo; sin números).</div>";
   base.forEach(function(w){
     var p=g(w);
     h+="<button type='button' class='voc-item' data-ficha='"+esc(wk(w))+"' aria-label='"+esc(w.C+' '+w.P+', '+w.E)+(guardada(wk(w))?'. Guardada':'')+". Abrir ficha'><div class='voc-char' lang='zh-CN'>"+esc(w.C)+"</div><div class='voc-info'><div class='voc-esp'>"+esc(w.E)+"</div><div class='voc-pin' lang='zh-Latn-pinyin'>"+esc(w.P)+"</div></div><div class='voc-right'>"+(guardada(wk(w))?"<span class='voc-star'>"+ico('star')+"</span>":"")+sbadge(p)+(p.seen>0?"<div class='voc-pct' style='color:"+pcol(p.pct)+"'>"+p.pct+"%</div><div class='voc-seen'>"+pl(p.seen,'repaso','repasos')+"</div>":"<div class='voc-seen'>Sin repasar</div>")+"</div></button>";
   });
   document.getElementById('voc-list').innerHTML=h;
+}
+
+// Añadir las palabras que se ven en Vocabulario a una lista (existente o nueva)
+function dialogoAnadir(ks){
+  if(!ks.length){aviso('No hay palabras que añadir: cambia los filtros.');return;}
+  var h="<h2 class='modal-title' id='dl-t'>Añadir "+pl(ks.length,'palabra','palabras')+" a una lista</h2><div class='modal-sub'>Son las que ves ahora en Vocabulario. Las que ya estén en la lista no se repiten.</div>";
+  if(listas.length)h+="<div class='voc-filters dl-listas' role='group' aria-label='Listas'>"+listas.map(function(l){return"<button type='button' class='voc-chip' data-dl-lista='"+esc(l.id)+"'>"+esc(l.nombre)+" ("+l.ks.length+")</button>";}).join('')+"</div><div class='fl-t'>O en una lista nueva</div>";
+  h+=campoNombre('','Nombre de la lista nueva')+"<div class='modal-btns'><button type='button' class='btn-primary' id='dl-ok'>Crear lista con estas palabras</button>"+btnCerrar()+"</div>";
+  var fin=function(l,n,cerrar){vf.lista=l.id;vf.level='all';cerrar();renderVocab();enfocar('#voc-anadir');
+    var m=n+' '+(n===1?'palabra añadida':'palabras añadidas')+' a «'+l.nombre+'».'+(ks.length-n>0?' '+(ks.length-n)+' ya '+(ks.length-n===1?'estaba':'estaban')+'.':'');aviso(m);anunciar(m);};
+  dialogo(h,function(t,cerrar){
+    var b=t.closest('[data-dl-lista]');if(b){var l=listaDe(b.dataset.dlLista);if(l)fin(l,anadirA(l,ks),cerrar);return;}
+    if(t.closest('#dl-ok')){var n=document.getElementById('dl-nombre').value,er=errNombre(n);if(er){document.getElementById('dl-err').textContent=er;enfocar('#dl-nombre');return;}
+      var nl=nuevaLista(n,ks);if(nl)fin(nl,nl.ks.length,cerrar);}
+  },listas.length?'[data-dl-lista]':'#dl-nombre');
+}
+
+// ── Exportar (CSV para Excel/Numbers y TSV para Anki) ──
+var COLS_EXP=['Chino','Pinyin','Español','Nivel','Frase','Pinyin de la frase','Traducción de la frase','Etiquetas'];
+function slugTxt(t){return sinTildes(t).replace(/[^a-z0-9㐀-鿿]+/g,'-').replace(/^-+|-+$/g,'').slice(0,40);}
+function temasDe(w){return TEMAS.filter(function(t){return t.activo&&t.parejas.some(function(p){return p.c===w.C&&p.n===w.N;});}).map(function(t){return t.id;});}
+function filasExport(ws,lnom){return ws.map(function(w){
+  var tags=[w.N].concat(temasDe(w).map(function(t){return'tema_'+t;}));if(lnom&&slugTxt(lnom))tags.push('lista_'+slugTxt(lnom));
+  return[w.C,w.P,w.E,w.N,w.S||'',w.SY||'',w.SP||'',tags.join(' ')];});}
+function textoAnki(ws,lnom){
+  // Cabeceras que lee Anki (2.1.55 o posterior) al importar: separador, sin HTML, columna de etiquetas y nombres de columna
+  var limpia=function(x){return String(x).replace(/[\t\r\n]+/g,' ').trim();};
+  return'#separator:tab\n#html:false\n#tags column:'+COLS_EXP.length+'\n#columns:'+COLS_EXP.join('\t')+'\n'+filasExport(ws,lnom).map(function(r){return r.map(limpia).join('\t');}).join('\n')+'\n';
+}
+function textoCSV(ws,lnom){
+  // Punto y coma, que es lo que espera Excel en español; BOM para que abra los caracteres chinos en UTF-8
+  var cel=function(x){x=String(x).replace(/\r\n|\r|\n/g,' ');return/[";]/.test(x)||/^\s|\s$/.test(x)?'"'+x.replace(/"/g,'""')+'"':x;};
+  return'﻿'+[COLS_EXP].concat(filasExport(ws,lnom)).map(function(r){return r.map(cel).join(';');}).join('\r\n')+'\r\n';
+}
+function descargar(texto,nombre,tipo){
+  var a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([texto],{type:tipo}));a.download=nombre;
+  document.body.appendChild(a);a.click();document.body.removeChild(a);
+  setTimeout(function(){URL.revokeObjectURL(a.href);},10000);
+}
+function dialogoExportar(ws,lnom){
+  if(!ws.length){aviso('No hay palabras que exportar: cambia los filtros.');return;}
+  dialogo("<h2 class='modal-title' id='dl-t'>Exportar "+pl(ws.length,'palabra','palabras')+"</h2><div class='modal-sub'>Las que ves ahora en Vocabulario"+(lnom?' (lista «'+esc(lnom)+'»)':'')+": chino, pinyin, español, nivel, frase de ejemplo con su pinyin y su traducción, y etiquetas (nivel, temáticas"+(lnom?' y lista':'')+"). Tu progreso no va en el fichero.</div><div class='modal-btns'><button type='button' class='btn-primary' id='dl-anki'>Para Anki (.tsv)</button><button type='button' class='btn-secondary' id='dl-csv'>Para Excel o Numbers (.csv)</button>"+btnCerrar()+"</div>",
+    function(t,cerrar){var anki=!!t.closest('#dl-anki');if(!anki&&!t.closest('#dl-csv'))return;
+      var d=new Date(),p2=function(n){return('0'+n).slice(-2);},nom='hsk-'+(slugTxt(lnom||'')||'vocabulario')+'-'+d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())+(anki?'.tsv':'.csv');
+      descargar(anki?textoAnki(ws,lnom):textoCSV(ws,lnom),nom,anki?'text/tab-separated-values;charset=utf-8':'text/csv;charset=utf-8');
+      cerrar('#voc-exportar');aviso('Descarga iniciada: '+nom+'. Búscala en Descargas (en el iPhone, en la app Archivos).'+(anki?' En Anki: Archivo → Importar.':''));},'#dl-anki');
+}
+
+// ── Importar CSV a una lista (D1: solo palabras que ya están en el vocabulario; el progreso no se toca) ──
+var MAX_CSV=2e6,MAX_FILAS=5000,HAN=/[㐀-鿿]/;
+// Separador: el que más aparece fuera de comillas en las primeras líneas (tabulador, punto y coma o coma)
+function separador(txt){
+  var lin=txt.split(/\r\n|\n|\r/).filter(function(l){return l.trim()&&l.charAt(0)!=='#';}).slice(0,20).join('\n'),c={'\t':0,';':0,',':0},dentro=false;
+  for(var i=0;i<lin.length;i++){var ch=lin.charAt(i);if(ch==='"')dentro=!dentro;else if(!dentro&&ch in c)c[ch]++;}
+  return['\t',';',','].reduce(function(a,b){return c[b]>c[a]?b:a;},'\t');
+}
+// RFC 4180: comillas dobles, "" dentro, saltos de línea dentro de comillas. Las líneas que empiezan por # (cabeceras de Anki) se saltan.
+function parsearCSV(txt){
+  txt=txt.replace(/^﻿/,'');var d=separador(txt),filas=[],fila=[],cel='',q=false,ini=true,i=0,n=txt.length;
+  while(i<n){var ch=txt.charAt(i);
+    if(ini&&!q&&ch==='#'){while(i<n&&txt.charAt(i)!=='\n'&&txt.charAt(i)!=='\r')i++;while(i<n&&(txt.charAt(i)==='\n'||txt.charAt(i)==='\r'))i++;continue;}
+    ini=false;
+    if(q){if(ch==='"'){if(txt.charAt(i+1)==='"'){cel+='"';i++;}else q=false;}else cel+=ch;}
+    else if(ch==='"'&&cel==='')q=true;
+    else if(ch===d){fila.push(cel);cel='';}
+    else if(ch==='\r'||ch==='\n'){if(ch==='\r'&&txt.charAt(i+1)==='\n')i++;fila.push(cel);filas.push(fila);fila=[];cel='';ini=true;}
+    else cel+=ch;
+    i++;}
+  if(cel!==''||fila.length){fila.push(cel);filas.push(fila);}
+  return filas.filter(function(f){return f.some(function(x){return x.trim();});});
+}
+// Pinyin con tonos que no usa el español (macrón, caron, grave) o con números (ni3)
+var PIN_RE=/[āǎàēěèīǐìōǒòūǔùǖǘǚǜ]|[a-zü][1-5](\s|$|[a-z])/i;
+function columnasCSV(filas){
+  // Cabecera: nombres de columna (también en chino: 汉字, 拼音…) y ninguna otra celda con caracteres (Codex, 15-dic-2026)
+  var NCH=/chino|hanzi|汉字|漢字|中文|词语|詞語|caracter|simplif|palabra|word/i,NPI=/pinyin|pīnyīn|拼音/i,NCAB=/^(汉字|漢字|中文|词语|詞語|拼音|西班牙语|意思|例句)$/;
+  var cab=filas[0]||[],ch=-1,pi=-1,hayCab=!cab.some(function(x){return HAN.test(x)&&!NCAB.test(x.trim());})&&cab.some(function(x){return NCH.test(x)||NPI.test(x);});
+  if(hayCab){cab.forEach(function(x,i){if(ch<0&&NCH.test(x)&&!/frase|ejemplo|sentence|例句/i.test(x))ch=i;if(pi<0&&NPI.test(x)&&!/frase|ejemplo|sentence|例句/i.test(x))pi=i;});}
+  var datos=hayCab?filas.slice(1):filas,nc=Math.max.apply(null,datos.map(function(f){return f.length;}).concat([0]));
+  var cuenta=function(re){var r=[];for(var j=0;j<nc;j++)r.push(datos.filter(function(f){return re.test(f[j]||'');}).length);return r;};
+  if(ch<0){var h=cuenta(HAN),m=0;h.forEach(function(x,j){if(x>m){m=x;ch=j;}});}
+  if(pi<0){var p=cuenta(PIN_RE),mp=0;p.forEach(function(x,j){if(j!==ch&&x>mp&&x>=datos.length/2){mp=x;pi=j;}});}
+  return{cab:hayCab,ch:ch,pi:pi,datos:datos};
+}
+function analizarCSV(txt){
+  var filas=parsearCSV(txt);if(filas.length>MAX_FILAS+1)return{error:'El fichero tiene más de '+MAX_FILAS+' filas.'};
+  var c=columnasCSV(filas);if(!c.datos.length||c.ch<0)return{error:'No he encontrado ninguna columna con caracteres chinos.'};
+  var porC={};dedup(V).forEach(function(w){(porC[w.C]=porC[w.C]||[]).push(w);});
+  var r={ok:[],amb:[],no:[],rep:0},vis={},fila0=c.cab?2:1;
+  var poner=function(k){if(vis[k]){r.rep++;return;}vis[k]=1;r.ok.push(k);};
+  c.datos.forEach(function(f,i){
+    var raw=String(f[c.ch]||'').trim(),zh=raw.replace(/\s+/g,''),n=fila0+i;
+    if(!HAN.test(zh)){r.no.push({n:n,t:raw||'(vacía)',sin:true});return;}
+    var cand=porC[zh]||[];
+    if(!cand.length){r.no.push({n:n,t:zh});return;}
+    if(cand.length===1){poner(wk(cand[0]));return;}
+    // Dos tarjetas con los mismos caracteres (点, 会, 得…): se elige por el pinyin si lo hay; si no, se pregunta
+    var pin=c.pi>=0?String(f[c.pi]||''):'',el=null;
+    if(pin.trim()){var pc=pinClave(pin),sin=function(x){return x.replace(/[̀́̄̌]/g,'');};
+      var ex=cand.filter(function(w){return pinClave(w.P)===pc;});if(ex.length===1)el=ex[0];
+      else{var st=cand.filter(function(w){return sin(pinClave(w.P))===sin(pc);});if(st.length===1)el=st[0];}}
+    if(el){poner(wk(el));return;}
+    var ks=cand.map(wk);if(ks.every(function(k){return vis[k];})){r.rep++;return;}
+    if(r.amb.some(function(a){return a.zh===zh;})){r.rep++;return;}
+    r.amb.push({n:n,zh:zh,ks:ks});
+  });
+  return r;
+}
+function importarCSV(f){
+  if(f.size>MAX_CSV){aviso('El fichero es demasiado grande (más de 2 MB). No se ha importado nada.');return;}
+  var rd=new FileReader();
+  rd.onload=function(){
+    var txt=String(rd.result||'');
+    if(txt.indexOf('�')>=0){aviso('El fichero no está en UTF-8, así que los caracteres chinos no se leen bien. Guárdalo como «CSV UTF-8» y vuelve a importarlo. No se ha importado nada.');return;}
+    var r=analizarCSV(txt);
+    if(r.error){aviso(r.error+' No se ha importado nada.');return;}
+    dialogoImportar(r,f.name);
+  };
+  rd.onerror=function(){aviso('No se ha podido leer el fichero.');};
+  rd.readAsText(f,'utf-8');
+}
+function dialogoImportar(r,nombreF){
+  var util=r.ok.length+r.amb.length,base=String(nombreF||'').replace(/\.[^.]+$/,'').trim().slice(0,LNOM)||'Importada';
+  var h="<h2 class='modal-title' id='dl-t'>Importar «"+esc(nombreF)+"»</h2><ul class='imp-res'>"
+    +"<li><b>"+pl(r.ok.length,'palabra reconocida','palabras reconocidas')+"</b></li>"
+    +(r.rep?"<li>"+pl(r.rep,'repetida','repetidas')+" en el fichero: se cuentan una vez.</li>":"")
+    +(r.no.length?"<li>"+pl(r.no.length,'fila no está','filas no están')+" en tu vocabulario: no se importan.</li>":"")+"</ul>";
+  if(r.amb.length){h+="<div class='fl-t'>"+(r.amb.length===1?'Esta palabra tiene':'Estas palabras tienen')+" dos tarjetas: elige cuál</div>"+r.amb.map(function(a,i){
+    return"<div class='settings-item imp-amb'><label class='settings-item-label' for='dl-amb"+i+"'>Fila "+a.n+": <span lang='zh-CN'>"+esc(a.zh)+"</span></label><select class='native-sel' id='dl-amb"+i+"' data-amb='"+i+"'><option value='*'>Las dos</option>"
+      +a.ks.map(function(k){var w=wPorK(k);return"<option value='"+esc(k)+"'>"+esc(w.P+' · '+corto(w))+"</option>";}).join('')+"</select></div>";}).join('');}
+  if(r.no.length)h+="<details class='imp-no'><summary>Ver las que no se importan</summary><ul>"+r.no.slice(0,50).map(function(x){return"<li>Fila "+x.n+": "+(x.sin?'sin caracteres chinos ('+esc(x.t.slice(0,30))+')':"<span lang='zh-CN'>"+esc(x.t.slice(0,30))+"</span>")+"</li>";}).join('')+(r.no.length>50?"<li>… y "+(r.no.length-50)+" más</li>":"")+"</ul></details>";
+  if(util){
+    h+="<div class='settings-item'><label class='settings-item-label' for='dl-dest'>Guardar en</label><select class='native-sel' id='dl-dest'><option value=''>Una lista nueva</option>"+listas.map(function(l){return"<option value='"+esc(l.id)+"'>"+esc(l.nombre)+"</option>";}).join('')+"</select></div>"
+      +campoNombre(errNombre(base)?'':base,'Nombre de la lista nueva')+"<p class='settings-nota'>Tu progreso no cambia: solo se guarda la lista.</p><div class='modal-btns'><button type='button' class='btn-primary' id='dl-ok'>Guardar en la lista</button>"+btnCerrar()+"</div>";
+  }else h+="<p class='modal-sub'>No hay ninguna palabra de tu vocabulario en el fichero, así que no se guarda nada.</p><div class='modal-btns'>"+btnCerrar('Cerrar')+"</div>";
+  dialogo(h,function(t,cerrar){
+    if(!t.closest('#dl-ok'))return;
+    var ks=r.ok.slice();r.amb.forEach(function(a,i){var v=document.getElementById('dl-amb'+i).value;ks=ks.concat(v==='*'?a.ks:[v]);});
+    var dest=listaDe(document.getElementById('dl-dest').value),l,n;
+    if(dest){l=dest;n=anadirA(l,ks);}
+    else{var nom=document.getElementById('dl-nombre').value,er=errNombre(nom);if(er){document.getElementById('dl-err').textContent=er;enfocar('#dl-nombre');return;}
+      l=nuevaLista(nom,ks);if(!l)return;n=l.ks.length;}
+    vf.lista=l.id;vf.level='all';cerrar();renderVocab();enfocar('#voc-importar');
+    var m=n+' '+(n===1?'palabra guardada':'palabras guardadas')+' en «'+l.nombre+'».'+(ks.length>n?' '+(ks.length-n)+' ya '+(ks.length-n===1?'estaba':'estaban')+'.':'');aviso(m);anunciar(m);
+  },util?'#dl-ok':'#dl-cerrar');
+  var de=document.getElementById('dl-dest');
+  if(de)de.addEventListener('change',function(){var nu=!this.value,i=document.getElementById('dl-nombre');i.disabled=!nu;i.parentNode&&(i.style.display=nu?'':'none');document.getElementById('dl-err').textContent='';});
 }
 
 function renderHistory(){
@@ -1287,14 +1551,14 @@ function importData(f){
     var ok=isObj(d)&&d.formato==='hsk-respaldo-1'&&isObj(d.claves)&&(typeof d.claves[KP]==='string'||typeof d.claves[KP2]==='string')&&
       Object.keys(d.claves).every(function(k){
         if(k.indexOf('hsk-')!==0||typeof d.claves[k]!=='string')return false;
-        if([KP,KP2,KS,KCF,KJ,KG,'hsk-prog-v1'].indexOf(k)<0)return true;
+        if([KP,KP2,KS,KCF,KJ,KG,KL,'hsk-prog-v1'].indexOf(k)<0)return true;
         try{return isObj(JSON.parse(d.claves[k]));}catch(e){return false;}
       });
     if(!ok){alert('Ese fichero no es una copia de progreso de HSK Trainer (debe ser el .json de «Exportar copia del progreso»). No se ha cambiado nada.');return;}
     var nueva=0;try{if(typeof d.claves[KP]==='string')nueva=nConProgreso(JSON.parse(d.claves[KP]));
       else{var pn=JSON.parse(d.claves[KP2]||'{}');Object.keys(pn).forEach(function(k){if(pn[k]&&pn[k].seen>0)nueva++;});}}catch(e){}
     var ahora=nConProgreso(prog);
-    if(!confirm('Se sustituirá el progreso de este navegador ('+ahora+' palabras con repasos) por el de la copia del '+String(d.exportado||'').slice(0,10)+' ('+nueva+' palabras). Si quieres conservar lo de ahora, cancela y exporta antes una copia. ¿Seguir?'))return;
+    if(!confirm('Se sustituirá el progreso de este navegador ('+ahora+' palabras con repasos) por el de la copia del '+String(d.exportado||'').slice(0,10)+' ('+nueva+' palabras). Las listas también se sustituyen por las de la copia. Si quieres conservar lo de ahora, cancela y exporta antes una copia. ¿Seguir?'))return;
     // Se guarda en memoria lo que hay; si algo falla al escribir, se vuelve a dejar como estaba
     var antes={};hskKeys().forEach(function(k){antes[k]=localStorage.getItem(k);});
     try{
@@ -1315,7 +1579,7 @@ function importData(f){
 }
 
 function showModal(){
-  document.getElementById('modal').innerHTML="<div class='modal-overlay' id='moverlay'><div class='modal'><div class='modal-title'>Borrar progreso</div><div class='modal-sub'>Esta acción eliminará todo tu progreso y no se puede deshacer. Si quieres guardarlo, exporta antes una copia.</div><div class='modal-btns'><button class='btn-cancel' id='mexport'>Exportar copia primero</button><button class='btn-danger' id='mconfirm'>Borrar progreso</button><button class='btn-cancel' id='mcancel'>Cancelar</button></div></div></div>";
+  document.getElementById('modal').innerHTML="<div class='modal-overlay' id='moverlay'><div class='modal'><div class='modal-title'>Borrar progreso</div><div class='modal-sub'>Esta acción eliminará todo tu progreso y no se puede deshacer. Si quieres guardarlo, exporta antes una copia. Tus listas se conservan.</div><div class='modal-btns'><button class='btn-cancel' id='mexport'>Exportar copia primero</button><button class='btn-danger' id='mconfirm'>Borrar progreso</button><button class='btn-cancel' id='mcancel'>Cancelar</button></div></div></div>";
   document.getElementById('moverlay').addEventListener('click',function(e){if(e.target===this)hideModal();});
   document.getElementById('mconfirm').addEventListener('click',function(){prog={};recent=[];hist=[];resumen=null;session=null;saveProg();delete cfg.newDay;saveCfg();jd=juegosVacio();guard={};try{localStorage.removeItem(KS);localStorage.removeItem(KH);localStorage.removeItem(KJ);localStorage.removeItem(KG);localStorage.removeItem(KP2);}catch(e){}hideModal();render();enfocar('#btn-reset');});
   document.getElementById('mcancel').addEventListener('click',function(){hideModal();enfocar('#btn-reset');});
@@ -1362,6 +1626,7 @@ function onFC(e){
       if(session&&curCard()&&!confirm('¿Dejar la sesión? Llevas '+session.done+' de '+session.queue.length+' tarjetas; lo respondido ya está guardado.'))return;
       filter.level=v;cfg.level=v;saveCfg();endSession();
     }
+    else if(k==='lista'){filter.lista=v;cfg.lista=v;saveCfg();}
     else if(k==='mode'){if(el.getAttribute('aria-disabled')==='true'){aviso('Tu navegador no tiene voz en chino, así que «Escuchar» no está disponible.');return;}filter.mode=v;cfg.dir=v;saveCfg();flipped=false;if(curTab==='study')renderStudy();} // A2: la tarjeta se vuelve a enseñar en la nueva dirección
     else{filter.sessionMode=v;cfg.smode=v;saveCfg();}
     if(session)saveSes(); // la sesión guarda también el filtro; si no, al recargar volvería el anterior
@@ -1859,7 +2124,7 @@ function abrirFicha(k,origen){
     +"<div class='ficha-top'><h2 class='ficha-char' id='fi-t' lang='zh-CN'>"+esc(w.C)+"</h2>"+(voz?audioPar(w.C,'Escuchar '+w.C):"")+"</div>"
     +"<div class='ficha-pin' lang='zh-Latn-pinyin'>"+esc(w.P)+"</div><div class='ficha-esp'>"+esc(w.E)+"</div>"
     +(w.S?"<div class='ficha-ej'><div class='card-sentence-zh' lang='zh-CN'>"+esc(w.S)+"</div>"+(w.SY?"<div class='card-sentence-py' lang='zh-Latn-pinyin'>"+esc(w.SY)+"</div>":"")+"<div class='card-sentence-es'>"+esc(w.SP)+"</div>"+(voz?audioPar(w.S,'Escuchar la frase',1):"")+"</div>":"")
-    +"<div class='ficha-datos'>"+datos+"</div>"+habs+"<div class='modal-btns'>"
+    +"<div class='ficha-datos'>"+datos+"</div>"+habs+fichaListas(k)+"<div class='modal-btns'>"
     +(p.conocida?"<button type='button' class='btn-secondary' id='fi-quitar'>Quitar «ya la conozco»</button>":p.seen===0?"<button type='button' class='btn-secondary' id='fi-conozco'>Ya la conozco ("+habNombre(fsk).toLowerCase()+")</button>":"")
     +"<button type='button' class='btn-cancel' id='fi-cerrar'>Cerrar</button></div></div></div>";
   document.getElementById('modal').innerHTML=h;fondo(true);
@@ -1869,7 +2134,8 @@ function abrirFicha(k,origen){
     if(!o||!o.isConnected)o=document.querySelector('#voc-list .voc-item')||document.getElementById('voc-q');if(o)try{o.focus();}catch(x){}};
   var tec=function(e){
     if(e.key==='Escape'){cerrar();return;}
-    if(e.key==='Tab'){var f=m.querySelectorAll('button'),a=f[0],z=f[f.length-1];
+    if(e.key==='Enter'&&document.activeElement&&document.activeElement.id==='fl-nombre'){e.preventDefault();document.getElementById('fl-crear').click();return;}
+    if(e.key==='Tab'){var f=m.querySelectorAll('button,input'),a=f[0],z=f[f.length-1];
       if(e.shiftKey&&document.activeElement===a){e.preventDefault();z.focus();}
       else if(!e.shiftKey&&document.activeElement===z){e.preventDefault();a.focus();}}
   };
@@ -1878,10 +2144,23 @@ function abrirFicha(k,origen){
     var t=e.target,au=t.closest('.btn-audio,.btn-lento');if(au){decir(au.dataset.say,au.dataset.lento==='1');return;}
     var st=t.closest('[data-guardar]');if(st){pintarEstrella(st,cambiarGuardada(k));renderVocabList();return;}
     if(t.id==='foverlay'||t.closest('#fi-cerrar')){cerrar();return;}
+    var fl=t.closest('[data-fl]');if(fl){var l=listaDe(fl.dataset.fl);if(!l)return;var on=l.ks.indexOf(k)<0;if(on)anadirA(l,[k]);else quitarDe(l,k);
+      fl.classList.toggle('active',on);fl.setAttribute('aria-pressed',String(on));if(curTab==='vocab')renderVocabList();anunciar(on?'Añadida a «'+l.nombre+'».':'Quitada de «'+l.nombre+'».');return;}
+    if(t.closest('#fl-crear')){var inp=document.getElementById('fl-nombre'),er=errNombre(inp.value);
+      if(er){document.getElementById('fl-err').textContent=er;inp.focus();return;}
+      var nl=nuevaLista(inp.value,[k]);if(!nl)return;
+      document.getElementById('fl-caja').outerHTML=fichaListas(k);if(curTab==='vocab')renderVocab();
+      enfocar("[data-fl='"+nl.id+"']");anunciar('Lista «'+nl.nombre+'» creada con esta palabra.');return;}
     if(t.closest('#fi-conozco')){yaLaConozco(k,fsk);cerrar();renderVocabList();renderStats();anunciar('Marcada como ya la conozco.');return;}
     if(t.closest('#fi-quitar')){quitarConocida(k,fsk);cerrar();renderVocabList();renderStats();anunciar('Vuelve a ser nueva.');return;}
   });
   enfocar('#fi-cerrar');
+}
+// Listas de la palabra en su ficha: un botón por lista (pulsado = está dentro) y un campo para crear una con ella
+function fichaListas(k){
+  return"<div class='ficha-listas' id='fl-caja'><div class='fl-t' id='fl-t'>Mis listas</div>"
+    +(listas.length?"<div class='voc-filters' role='group' aria-labelledby='fl-t'>"+listas.map(function(l){var on=l.ks.indexOf(k)>=0;return"<button type='button' class='voc-chip"+(on?' active':'')+"' aria-pressed='"+on+"' data-fl='"+esc(l.id)+"'>"+esc(l.nombre)+"</button>";}).join('')+"</div>":"<p class='fl-vacio'>Aún no tienes listas.</p>")
+    +"<div class='fl-nueva'><input class='voc-search dl-input' id='fl-nombre' type='text' maxlength='"+LNOM+"' autocomplete='off' placeholder='Nueva lista' aria-label='Nombre de una lista nueva con esta palabra'><button type='button' class='voc-chip' id='fl-crear'>Crear y añadir</button></div><div class='dl-err' id='fl-err' role='alert'></div></div>";
 }
 // Foco y anuncios para teclado y lector de pantalla (antes el foco caía en la página tras cada acción)
 function enfocar(sel){var e=document.querySelector(sel);if(e)try{e.focus({preventScroll:true});}catch(x){e.focus();}}
@@ -1922,7 +2201,8 @@ function aviso(t){
   document.body.appendChild(a);setTimeout(function(){if(a.parentNode)a.remove();},6000);
 }
 
-function mlabel(m){return{memo:'Refuerzo de Memory',fallos:'Fallos recientes',today:'Para hoy',new:'Nuevas',hard:'Difíciles',all:'Todo',quick10:'Rápida 10',quick20:'Rápida 20',quick30:'Rápida 30',saved:'Guardadas'}[m]||m;}
+function mlabel(m){return{memo:'Refuerzo de Memory',fallos:'Fallos recientes',today:'Para hoy',new:'Nuevas',hard:'Difíciles',all:'Todo',quick10:'Rápida 10',quick20:'Rápida 20',quick30:'Rápida 30',saved:'Guardadas',lista:'Mis listas'}[m]||m;}
+function sesLabel(s){return s.mode==='lista'&&s.lnom?'Lista «'+s.lnom+'»':mlabel(s.mode);}
 // La estrella cambia sin repintar la tarjeta (no se pierde lo escrito en el pinyin)
 function pintarEstrella(b,on){b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));anunciar(on?'Palabra guardada.':'Palabra quitada de guardadas.');}
 
